@@ -1,7 +1,9 @@
 import os
 import json
 import threading
-from datetime import datetime
+import urllib.request
+import urllib.error
+from datetime import datetime, timedelta, timezone
 from flask import Flask, render_template, request, jsonify, Response
 from flask_cors import CORS
 
@@ -24,31 +26,48 @@ if os.environ.get('VERCEL'):
 else:
     DB_FILE = os.path.join(_BASE_DIR, 'data', 'attendance_db.json')
 
+# Persistent Remote URLs (KVDB.io)
+KVDB_URL = "https://kvdb.io/team_iq_rfid_db_secret_1298471/db"
+HEARTBEAT_URL = "https://kvdb.io/team_iq_rfid_db_secret_1298471/last_heartbeat"
+
 # Thread-safe lists for SSE clients and database locks
 sse_clients = []
 db_lock = threading.Lock()
 
-# Track the last seen time of the ESP32 card reader
-last_heartbeat_time = None
+# Timezone Helper
+def get_ist_time():
+    return datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
 
 # Load/Initialize Database
 def load_db():
     with db_lock:
+        # Try remote database first
+        try:
+            req = urllib.request.Request(KVDB_URL, method='GET')
+            with urllib.request.urlopen(req, timeout=3) as response:
+                return json.loads(response.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                # Seed default data
+                default_data = {
+                    "users": {
+                        "0D C2 18 06": "Manoj"
+                    },
+                    "logs": []
+                }
+                save_db_internal(default_data)
+                return default_data
+        except Exception as e:
+            print(f"[KVDB] Read failed: {e}. Falling back to local file.")
+
+        # Local File Fallback
         if not os.path.exists(DB_FILE):
-            # Seed from existing data if possible, else use default structure
-            seed_file = os.path.join(_BASE_DIR, 'data', 'attendance_db.json')
             default_data = {
                 "users": {
-                    "0D C2 18 06": "Manoj" # Register user's card by default
+                    "0D C2 18 06": "Manoj"
                 },
                 "logs": []
             }
-            if os.path.exists(seed_file):
-                try:
-                    with open(seed_file, 'r') as f:
-                        default_data = json.load(f)
-                except Exception:
-                    pass
             try:
                 os.makedirs(os.path.dirname(DB_FILE), exist_ok=True)
                 with open(DB_FILE, 'w') as f:
@@ -62,16 +81,61 @@ def load_db():
         except Exception:
             return {"users": {}, "logs": []}
 
-def save_db(data):
-    with db_lock:
+def save_db_internal(data):
+    # Remote Save
+    try:
+        payload = json.dumps(data).encode('utf-8')
+        req = urllib.request.Request(
+            KVDB_URL,
+            data=payload,
+            headers={'Content-Type': 'application/json'},
+            method='POST'
+        )
+        with urllib.request.urlopen(req, timeout=3) as response:
+            pass
+    except Exception as e:
+        print(f"[KVDB] Save failed: {e}")
+
+    # Local Save (always write locally as backup)
+    try:
+        os.makedirs(os.path.dirname(DB_FILE), exist_ok=True)
         with open(DB_FILE, 'w') as f:
             json.dump(data, f, indent=4)
+    except Exception:
+        pass
+
+def save_db(data):
+    with db_lock:
+        save_db_internal(data)
+
+def get_last_heartbeat():
+    try:
+        req = urllib.request.Request(HEARTBEAT_URL, method='GET')
+        with urllib.request.urlopen(req, timeout=3) as response:
+            time_str = response.read().decode('utf-8')
+            return datetime.fromisoformat(time_str)
+    except Exception as e:
+        print(f"[KVDB] Get heartbeat failed: {e}")
+        return None
+
+def set_last_heartbeat():
+    try:
+        payload = datetime.now(timezone.utc).isoformat().encode('utf-8')
+        req = urllib.request.Request(
+            HEARTBEAT_URL,
+            data=payload,
+            method='POST'
+        )
+        with urllib.request.urlopen(req, timeout=3) as response:
+            pass
+    except Exception as e:
+        print(f"[KVDB] Set heartbeat failed: {e}")
 
 # Determine scan type (Check-In vs Check-Out)
 def determine_scan_type(uid):
     db = load_db()
     logs = db.get("logs", [])
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = get_ist_time().strftime("%Y-%m-%d")
     
     # Filter logs for this UID scanned today
     today_logs = [log for log in logs if log.get("uid") == uid and log.get("timestamp", "").startswith(today_str)]
@@ -88,7 +152,7 @@ def register_scan(uid):
     users = db.get("users", {})
     name = users.get(uid, "Unknown Profile")
     scan_type = determine_scan_type(uid)
-    timestamp = datetime.now().strftime("%Y-%m-%d %I:%M:%S %p")
+    timestamp = get_ist_time().strftime("%Y-%m-%d %I:%M:%S %p")
     
     new_log = {
         "uid": uid,
@@ -121,7 +185,6 @@ def get_users():
 # Wi-Fi HTTP POST Endpoint for ESP32
 @app.route('/api/scan', methods=['POST'])
 def api_scan():
-    global last_heartbeat_time
     print(f"[API SCAN] Received request data: {request.data}")
     try:
         req = request.get_json()
@@ -133,7 +196,7 @@ def api_scan():
             print("[API SCAN] Missing UID in request.")
             return jsonify({"success": False, "error": "Missing UID"}), 400
         
-        last_heartbeat_time = datetime.now() # Scans act as heartbeats too
+        set_last_heartbeat() # Scans act as heartbeats too
         register_scan(uid)
         print(f"[API SCAN] Successfully registered scan for UID: {uid}")
         return jsonify({"success": True})
@@ -146,18 +209,17 @@ def api_scan():
 # Heartbeat Endpoint from ESP32 Card Reader
 @app.route('/api/heartbeat', methods=['POST'])
 def api_heartbeat():
-    global last_heartbeat_time
-    last_heartbeat_time = datetime.now()
+    set_last_heartbeat()
     return jsonify({"success": True})
 
 # Client Endpoint to get Reader Connectivity Status
 @app.route('/api/status', methods=['GET'])
 def api_status():
-    global last_heartbeat_time
-    if last_heartbeat_time is None:
+    last_hb = get_last_heartbeat()
+    if last_hb is None:
         return jsonify({"status": "offline", "last_seen": "Never"})
     
-    diff = (datetime.now() - last_heartbeat_time).total_seconds()
+    diff = (datetime.now(timezone.utc) - last_hb).total_seconds()
     if diff < 25: # Heartbeat is sent every 10s, so 25s threshold is safe
         return jsonify({"status": "online", "last_seen": f"{int(diff)}s ago"})
     else:
