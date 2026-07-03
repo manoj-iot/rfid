@@ -14,9 +14,9 @@
             <h1>Team IQ</h1>
             <p>Live NFC Attendance Tracking Dashboard</p>
         </div>
-        <div class="status-badge" id="reader-status-container">
-            <div class="status-dot" id="reader-status-dot"></div>
-            <span id="reader-status-text">Device Offline</span>
+        <div class="status-badge">
+            <div class="status-dot"></div>
+            <span>System Active (Wi-Fi Receiver Online)</span>
         </div>
     </header>
 
@@ -299,34 +299,8 @@
             }
         });
 
-        // ── Polling fallback for Serverless environments (like Vercel) ───────────
-        let pollingInterval = null;
-        function startPolling() {
-            if (pollingInterval) return;
-            console.log('SSE not available/supported. Starting backup polling...');
-            pollingInterval = setInterval(async () => {
-                try {
-                    const logsResp = await fetch('/api/logs');
-                    const freshLogs = await logsResp.json();
-                    if (JSON.stringify(freshLogs) !== JSON.stringify(logsList)) {
-                        logsList = freshLogs;
-                        renderFeed();
-                        updateStats();
-                    }
-                } catch (err) {
-                    console.error('Polling error:', err);
-                }
-            }, 3000); // Poll every 3 seconds
-        }
-
         // ── SSE live updates ──────────────────────────────
         function initSSE() {
-            // Vercel Serverless Functions have execution limits and do not support long-lived SSE
-            if (window.location.hostname.includes('vercel.app')) {
-                startPolling();
-                return;
-            }
-
             const source = new EventSource('/api/live-stream');
 
             source.onmessage = function(event) {
@@ -360,41 +334,12 @@
                 updateStats();
             };
 
-            source.onerror = () => {
-                console.warn('SSE connection lost. Reconnecting...');
-                startPolling();
-            };
-        }
-
-        // ── Device status tracking ────────────────────────
-        async function updateReaderStatus() {
-            const statusDot  = document.getElementById('reader-status-dot');
-            const statusText = document.getElementById('reader-status-text');
-            if (!statusDot || !statusText) return;
-            try {
-                const resp = await fetch('/api/status');
-                const data = await resp.json();
-                if (data.status === 'online') {
-                    statusDot.style.backgroundColor = '#10b981'; // green
-                    statusDot.style.boxShadow = '0 0 8px #10b981';
-                    statusText.innerText = 'Reader Online';
-                } else {
-                    statusDot.style.backgroundColor = '#ef4444'; // red
-                    statusDot.style.boxShadow = 'none';
-                    statusText.innerText = `Reader Offline (seen ${data.last_seen})`;
-                }
-            } catch (err) {
-                console.error('Status fetch error:', err);
-                statusDot.style.backgroundColor = '#ef4444';
-                statusText.innerText = 'Server Offline';
-            }
+            source.onerror = () => console.warn('SSE connection lost. Reconnecting...');
         }
 
         // ── Start ─────────────────────────────────────────
         initData();
         initSSE();
-        updateReaderStatus();
-        setInterval(updateReaderStatus, 5000); // Check status every 5 seconds
     </script>
 </body>
 </html>
