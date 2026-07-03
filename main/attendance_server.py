@@ -16,7 +16,11 @@ app = Flask(
 
 # ── Constants ────────────────────────────────────────────────────────────────
 # Database lives in: <project_root>/data/attendance_db.json
-DB_FILE = os.path.join(_BASE_DIR, 'data', 'attendance_db.json')
+# On Vercel, use /tmp/attendance_db.json since the application folder is read-only
+if os.environ.get('VERCEL'):
+    DB_FILE = '/tmp/attendance_db.json'
+else:
+    DB_FILE = os.path.join(_BASE_DIR, 'data', 'attendance_db.json')
 
 # Thread-safe lists for SSE clients and database locks
 sse_clients = []
@@ -26,14 +30,26 @@ db_lock = threading.Lock()
 def load_db():
     with db_lock:
         if not os.path.exists(DB_FILE):
+            # Seed from existing data if possible, else use default structure
+            seed_file = os.path.join(_BASE_DIR, 'data', 'attendance_db.json')
             default_data = {
                 "users": {
                     "0D C2 18 06": "Manoj" # Register user's card by default
                 },
                 "logs": []
             }
-            with open(DB_FILE, 'w') as f:
-                json.dump(default_data, f, indent=4)
+            if os.path.exists(seed_file):
+                try:
+                    with open(seed_file, 'r') as f:
+                        default_data = json.load(f)
+                except Exception:
+                    pass
+            try:
+                os.makedirs(os.path.dirname(DB_FILE), exist_ok=True)
+                with open(DB_FILE, 'w') as f:
+                    json.dump(default_data, f, indent=4)
+            except Exception:
+                pass
             return default_data
         try:
             with open(DB_FILE, 'r') as f:

@@ -26,13 +26,4 @@ To run this application, make sure your ESP32 is wired correctly to the componen
 | TXD       | GPIO 5 (RX)|
 | RXD       | GPIO 4 (TX)|
 
-## Getting Started
-1. Set up the Espressif ESP-IDF environment.
-2. Build the project:
-   ```bash
-   idf.py build
-   ```
-3. Flash and monitor the logs:
-   ```bash
-   idf.py -p <PORT> flash monitor
-   ```
+
