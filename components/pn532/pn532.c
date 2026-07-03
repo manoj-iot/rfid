@@ -475,7 +475,7 @@ esp_err_t pn532_set_passive_activation_retries(uart_port_t uart_num,
   err = pn532_read_ack(uart_num, 1000);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "RFConfig: no ACK");
-    w return err;
+    return err;
   }
 
   uint8_t resp[4] = {0};
