@@ -39,7 +39,7 @@
 static const char *TAG = "main_app";
 
 /* ─── Backend URL Configuration ───────────────────────────────────────── */
-#define BACKEND_BASE_URL "http://172.23.12.62:5000" // CHANGE THIS TO YOUR VERCEL URL BEFORE FLASHING (e.g. "https://your-project.vercel.app")
+#define BACKEND_BASE_URL "https://rfid-snow.vercel.app" // Deployed Vercel backend
 
 /* ─── Background HTTP Post Task ───────────────────────────────────────── */
 static void http_post_task(void *pvParameters) {
