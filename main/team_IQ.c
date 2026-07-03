@@ -36,7 +36,9 @@
 #include "lcd1602_i2c.h"
 #include "pn532.h"
 
-static const char *TAG = "main_app";
+/* Wi-Fi Connection Definitions */
+#define WIFI_CONNECTED_BIT BIT0
+static EventGroupHandle_t s_wifi_event_group = NULL;
 
 /* ─── Backend URL Configuration ───────────────────────────────────────── */
 #define BACKEND_BASE_URL "https://rfid-snow.vercel.app" // Deployed Vercel backend
@@ -178,9 +180,7 @@ static i2c_master_dev_handle_t s_lcd_device = NULL;
 /* ─── Wi-Fi & NTP / Time configuration ─────────────────────────────────── */
 #define WIFI_SSID "SSID NAME"  // CHANGE THIS PARAMETER BEFORE FLASH
 #define WIFI_PASS "WIFI PASSWORD" // CAHNGE THIS PARAMETER BEFORE FLASH
-#define WIFI_CONNECTED_BIT BIT0
 
-static EventGroupHandle_t s_wifi_event_group;
 
 static void event_handler(void *arg, esp_event_base_t event_base,
                           int32_t event_id, void *event_data) {
