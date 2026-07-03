@@ -38,6 +38,9 @@
 
 static const char *TAG = "main_app";
 
+/* ─── Backend URL Configuration ───────────────────────────────────────── */
+#define BACKEND_BASE_URL "http://172.23.12.62:5000" // CHANGE THIS TO YOUR VERCEL URL BEFORE FLASHING (e.g. "https://your-project.vercel.app")
+
 /* ─── Background HTTP Post Task ───────────────────────────────────────── */
 static void http_post_task(void *pvParameters) {
   char *uid_to_send = (char *)pvParameters;
@@ -51,8 +54,9 @@ static void http_post_task(void *pvParameters) {
   free(uid_to_send); // Free the memory allocated in strdup
 
   esp_http_client_config_t config = {
-      .url = "http://172.23.12.62:5000/api/scan",
-      .timeout_ms = 3000,
+      .url = BACKEND_BASE_URL "/api/scan",
+      .timeout_ms = 4000,
+      .crt_bundle_attach = esp_crt_bundle_attach, // Ready for secure HTTPS
   };
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client != NULL) {
@@ -78,6 +82,43 @@ static void trigger_http_post(const char *uid) {
   if (uid_copy != NULL) {
     // Spawn task with a priority of 5 (above idle, same as default)
     xTaskCreate(http_post_task, "http_post_task", 4096, uid_copy, 5, NULL);
+  }
+}
+
+/* ─── Heartbeat Task (Reports Device Status) ───────────────────────────── */
+static void heartbeat_task(void *pvParameters) {
+  while (1) {
+    // Send heartbeat every 10 seconds
+    vTaskDelay(pdMS_TO_TICKS(10000));
+
+    // Only attempt if Wi-Fi has successfully connected
+    if (s_wifi_event_group == NULL) {
+      continue;
+    }
+    EventBits_t bits = xEventGroupGetBits(s_wifi_event_group);
+    if (!(bits & WIFI_CONNECTED_BIT)) {
+      continue;
+    }
+
+    esp_http_client_config_t config = {
+        .url = BACKEND_BASE_URL "/api/heartbeat",
+        .timeout_ms = 3000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client != NULL) {
+      esp_http_client_set_method(client, HTTP_METHOD_POST);
+      esp_http_client_set_header(client, "Content-Type", "application/json");
+      esp_http_client_set_post_field(client, "{}", 2);
+
+      esp_err_t err = esp_http_client_perform(client);
+      if (err == ESP_OK) {
+        ESP_LOGD(TAG, "Heartbeat report success");
+      } else {
+        ESP_LOGE(TAG, "Heartbeat failed: %s", esp_err_to_name(err));
+      }
+      esp_http_client_cleanup(client);
+    }
   }
 }
 
@@ -268,6 +309,9 @@ void app_main(void) {
 
   // Start Wi-Fi station
   wifi_init_sta();
+
+  // Start background heartbeat status task
+  xTaskCreate(heartbeat_task, "heartbeat_task", 4096, NULL, 5, NULL);
 
   // Wait for Wi-Fi connection with a 120-second timeout
   EventBits_t bits =

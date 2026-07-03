@@ -28,6 +28,9 @@ else:
 sse_clients = []
 db_lock = threading.Lock()
 
+# Track the last seen time of the ESP32 card reader
+last_heartbeat_time = None
+
 # Load/Initialize Database
 def load_db():
     with db_lock:
@@ -118,6 +121,7 @@ def get_users():
 # Wi-Fi HTTP POST Endpoint for ESP32
 @app.route('/api/scan', methods=['POST'])
 def api_scan():
+    global last_heartbeat_time
     print(f"[API SCAN] Received request data: {request.data}")
     try:
         req = request.get_json()
@@ -128,6 +132,8 @@ def api_scan():
         if not uid:
             print("[API SCAN] Missing UID in request.")
             return jsonify({"success": False, "error": "Missing UID"}), 400
+        
+        last_heartbeat_time = datetime.now() # Scans act as heartbeats too
         register_scan(uid)
         print(f"[API SCAN] Successfully registered scan for UID: {uid}")
         return jsonify({"success": True})
@@ -136,6 +142,26 @@ def api_scan():
         print(f"[API SCAN] Error processing scan request: {e}")
         traceback.print_exc()
         return jsonify({"success": False, "error": str(e)}), 500
+
+# Heartbeat Endpoint from ESP32 Card Reader
+@app.route('/api/heartbeat', methods=['POST'])
+def api_heartbeat():
+    global last_heartbeat_time
+    last_heartbeat_time = datetime.now()
+    return jsonify({"success": True})
+
+# Client Endpoint to get Reader Connectivity Status
+@app.route('/api/status', methods=['GET'])
+def api_status():
+    global last_heartbeat_time
+    if last_heartbeat_time is None:
+        return jsonify({"status": "offline", "last_seen": "Never"})
+    
+    diff = (datetime.now() - last_heartbeat_time).total_seconds()
+    if diff < 25: # Heartbeat is sent every 10s, so 25s threshold is safe
+        return jsonify({"status": "online", "last_seen": f"{int(diff)}s ago"})
+    else:
+        return jsonify({"status": "offline", "last_seen": f"{int(diff)}s ago"})
 
 @app.route('/api/register', methods=['POST'])
 def register_user():
