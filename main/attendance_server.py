@@ -3,6 +3,7 @@ import json
 import threading
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, Response
+from flask_cors import CORS
 
 # ── Initialize Flask App ─────────────────────────────────────────────────────
 # Templates live in: <project_root>/web/templates/
@@ -13,6 +14,7 @@ app = Flask(
     template_folder=os.path.join(_BASE_DIR, 'web', 'templates'),
     static_folder=os.path.join(_BASE_DIR, 'web', 'static'),
 )
+CORS(app) # Enable CORS for all routes and origins
 
 # ── Constants ────────────────────────────────────────────────────────────────
 # Database lives in: <project_root>/data/attendance_db.json
