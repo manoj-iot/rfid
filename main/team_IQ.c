@@ -36,6 +36,8 @@
 #include "lcd1602_i2c.h"
 #include "pn532.h"
 
+static const char *TAG = "main_app";
+
 /* Wi-Fi Connection Definitions */
 #define WIFI_CONNECTED_BIT BIT0
 static EventGroupHandle_t s_wifi_event_group = NULL;
