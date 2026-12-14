@@ -15,7 +15,6 @@
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
 #include "driver/uart.h"
-#include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -23,6 +22,7 @@
 #include "esp_netif_sntp.h"
 #include "esp_sntp.h"
 #include "esp_wifi.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
@@ -51,7 +51,7 @@ static void http_post_task(void *pvParameters) {
   free(uid_to_send); // Free the memory allocated in strdup
 
   esp_http_client_config_t config = {
-      .url = "http://172.23.12.62:5000/api/scan",
+      .url = CONFIG_RFID_SERVER_URL "/api/scan",
       .timeout_ms = 3000,
   };
   esp_http_client_handle_t client = esp_http_client_init(&config);
@@ -135,8 +135,8 @@ static void play_buzzer_beep(uint32_t duration_ms) {
 static i2c_master_dev_handle_t s_lcd_device = NULL;
 
 /* ─── Wi-Fi & NTP / Time configuration ─────────────────────────────────── */
-#define WIFI_SSID "Z6"  // CHANGE THIS PARAMETER BEFORE FLASH
-#define WIFI_PASS "123456788" // CAHNGE THIS PARAMETER BEFORE FLASH
+#define WIFI_SSID CONFIG_WIFI_SSID
+#define WIFI_PASS CONFIG_WIFI_PASSWORD
 #define WIFI_CONNECTED_BIT BIT0
 
 static EventGroupHandle_t s_wifi_event_group;

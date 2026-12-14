@@ -1,0 +1,21 @@
+menu "RFID Attendance Configuration"
+
+config WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+    help
+        SSID used by the ESP32 to connect to the local network.
+
+config WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+    help
+        Password used by the ESP32 Wi-Fi station.
+
+config RFID_SERVER_URL
+    string "Attendance server base URL"
+    default "http://192.168.1.100:5000"
+    help
+        Base URL of the Flask attendance server, without /api/scan.
+
+endmenu

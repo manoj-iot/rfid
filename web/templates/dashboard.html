@@ -282,10 +282,10 @@
             if (!uid || !new_name) { alert('Please enter a new name.'); return; }
 
             try {
-                const res = await fetch('/api/edit_student', {
+                const res = await fetch('/api/register', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ uid, new_name })
+                    body: JSON.stringify({ uid, name: new_name })
                 }).then(r => r.json());
 
                 if (res.success) {
